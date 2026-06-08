@@ -1,6 +1,6 @@
 //============================================================================
 // Name        : HashTable.cpp
-// Author      : Your Name
+// Author      : Logan Samples
 // Version     : 1.0
 // Copyright   : Copyright © 2023 SNHU COCE
 // Description : Lab 4-2 Hash Table
@@ -91,9 +91,10 @@ public:
  * Default constructor
  */
 HashTable::HashTable() {
-    // FIXME (1): Initialize the structures used to hold bids
-    
-    // Initalize node structure by resizing tableSize
+    /* Resize the nodes vector to default table size
+    * so there are no out of bounds errors
+    */
+    nodes.resize(tableSize);
 }
 
 /**
@@ -102,8 +103,11 @@ HashTable::HashTable() {
  * by reducing collisions without wasting memory.
  */
 HashTable::HashTable(unsigned int size) {
-    // invoke local tableSize to size with this->
-    // resize nodes size
+    // Set the table size to specified size
+    this->tableSize = size;
+
+    // Resize the nodes vector to specified size
+    nodes.resize(size);
 }
 
 
@@ -111,9 +115,8 @@ HashTable::HashTable(unsigned int size) {
  * Destructor
  */
 HashTable::~HashTable() {
-    // FIXME (2): Implement logic to free storage when class is destroyed
-    
-    // erase nodes beginning
+    // Erase all nodes starting from the beginning
+    nodes.erase(nodes.begin());
 }
 
 /**
@@ -126,9 +129,10 @@ HashTable::~HashTable() {
  * @return The calculated hash
  */
 unsigned int HashTable::hash(int key) {
-    // FIXME (3): Implement logic to calculate a hash value
-    // return key tableSize
-}
+    // Return a valid index
+    // Modulo keeps the returned index in bounds
+    return key % tableSize;
+}   
 
 /**
  * Insert a bid
@@ -136,30 +140,63 @@ unsigned int HashTable::hash(int key) {
  * @param bid The bid to insert
  */
 void HashTable::Insert(Bid bid) {
-    // FIXME (4): Implement logic to insert a bid
-    // create the key for the given bid
-    // retrieve node using key
-    // if no entry found for the key
-        // assign this node to the key position
-    // else if node is not used
-         // assing old node key to UNIT_MAX, set to key, set old node to bid and old node next to null pointer
-    // else find the next open node
-            // add new newNode to end
+    // Hash bidId to find which bucket the bid belongs in
+    unsigned int key = hash(atoi(bid.bidId.c_str()));
+    
+    // Find the node currently in the bucket
+    Node* oldNode = &(nodes.at(key));
+    
+    // If the bucket is empty, create a new node and place it in the bucket
+    if (oldNode == nullptr) {
+        Node* newNode = new Node(bid, key);
+        nodes.insert(nodes.begin() + key, (*newNode));
+    }
+    
+    // If the node exists but has not been used yet, replace it with the new bid
+    else if (oldNode->key == UINT_MAX) {
+        oldNode->key = key;
+        oldNode->bid = bid;
+        oldNode->next = nullptr;
+    }
+
+    // A collision occured
+    // Find the next point in the chain and append the node at this point
+    else {
+        while (oldNode->next != nullptr) {
+            oldNode = oldNode->next;
+        }
+        
+        oldNode->next = new Node(bid, key);
+    }
 }
 
 /**
  * Print all bids
  */
 void HashTable::PrintAll() {
-    // FIXME (5): Implement logic to print all bids
-    // for node begin to end iterate
-    //   if key not equal to UINT_MAx
-            // output key, bidID, title, amount and fund
-            // node is equal to next iter
-            // while node not equal to nullptr
-               // output key, bidID, title, amount and fund
-               // node is equal to next node
+    // Iterate through every node in the table
+    for (unsigned int i = 0; i < nodes.size(); i++) {
+        Node* node = &(nodes.at(i));
 
+        // Use UINT_MAX to only print nodes that are not empty
+        if (node->key != UINT_MAX) {
+
+            // output key, bidID, title, amount and fund
+            cout << "Key " << node->key << ": " << node->bid.bidId << " | " << node->bid.bidId << " | " << node->bid.title
+                << " | " << node->bid.amount << " | " << node->bid.fund << endl;
+
+            // Move to next node
+            node = node->next;
+
+            // Print nodes that are chained at the current bucket
+            while (node != nullptr) {
+                cout << "Key " << node->key << ": " << node->bid.bidId << " | " << node->bid.bidId << " | " << node->bid.title
+                    << " | " << node->bid.amount << " | " << node->bid.fund << endl;
+      
+                node = node->next;
+            }
+        }
+    }
 }
 
 /**
@@ -168,9 +205,11 @@ void HashTable::PrintAll() {
  * @param bidId The bid id to search for
  */
 void HashTable::Remove(string bidId) {
-    // FIXME (6): Implement logic to remove a bid
-    // set key equal to hash atoi bidID cstring
-    // erase node begin and key
+    // Hash bidId to find the bucket the bid belongs to
+    unsigned int key = hash(atoi(bidId.c_str()));
+
+    // Erase node begin and key
+    nodes.erase(nodes.begin() + key);
 }
 
 /**
@@ -180,18 +219,39 @@ void HashTable::Remove(string bidId) {
  */
 Bid HashTable::Search(string bidId) {
     Bid bid;
+    
+    // Hash bidId to find which bucket it belongs to
+    unsigned int key = hash(atoi(bidId.c_str()));
 
-    // FIXME (7): Implement logic to search for and return a bid
+    // Retrieve the node at that key position
+    Node* node = &(nodes.at(key));
 
-    // create the key for the given bid
-    // if entry found for the key
-         //return node bid
+    // If node exists and contains data
+    if (node != nullptr && node->key != UINT_MAX) {
 
-    // if no entry found for the key
-      // return bid
-    // while node not equal to nullptr
-        // if the current node matches, return it
-        //node is equal to next node
+        // If the current node matches return its data
+        if (node->bid.bidId == bidId) {
+            return node->bid;
+        }
+    }
+
+    // If the node is empty, return the empty node
+    if (node == nullptr || node->key == UINT_MAX) {
+        return bid;
+    }
+
+    // Walk the chain in case there were collisions at this bucket
+    while (node != nullptr) {
+
+        // If the current node matches what we are looking for return it
+        if (node->bid.bidId == bidId) {
+            return node->bid;
+        }
+
+        // Move to the next node in the chain
+        node = node->next;
+    }
+   
 
     return bid;
 }
